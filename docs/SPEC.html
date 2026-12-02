@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Specification</title>
+<meta name="generator" content="html-as-doc">
+<meta name="doc-source" content="docs/SPEC.md">
+<link rel="stylesheet" href="htmldoc.css">
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="doc-header">
+<p class="doc-kicker">Rendered from <code>docs/SPEC.md</code></p>
+</header>
+<main id="content">
+<h1 id="specification">Specification</h1>
+<p>What <code>html-docs</code> promises, in terms a user can check.</p>
+<section id="purpose">
+<h2>Purpose</h2>
+<p>A project&#39;s prose documentation is written once, read by people in a browser,
+and read by agents as text. This skill makes the browser copy the canonical one:
+every document becomes a self-contained HTML page with a fixed stylesheet, and
+the Markdown that produced it becomes a short pointer. Host-injected instruction
+files are the exception: the host reads their Markdown itself, so the Markdown
+stays canonical and the HTML is only a rendered copy.</p>
+</section>
+<section id="commands">
+<h2>Commands</h2>
+<table>
+<thead>
+<tr>
+<th>command</th>
+<th>behaviour</th>
+<th>exit code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scan [root]</code></td>
+<td>list every Markdown file and its class</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>convert [root]</code></td>
+<td>render pages for <code>convert</code> and <code>sibling</code> entries</td>
+<td>0; 1 if any failed</td>
+</tr>
+<tr>
+<td><code>convert [root] --stub</code></td>
+<td>as above, then replace each verified Markdown with a pointer; a page that
+already exists is re-rendered from its Markdown first</td>
+<td>0; 1 if any failed</td>
+</tr>
+<tr>
+<td><code>verify [root]</code></td>
+<td>check every page with a live Markdown against it</td>
+<td>0; 1 if any failed</td>
+</tr>
+<tr>
+<td><code>stub [root]</code></td>
+<td>verify existing pages, then replace their Markdown (<code>--rerender</code> regenerates
+first)</td>
+<td>0; 1 if any failed</td>
+</tr>
+<tr>
+<td><code>theme [root]</code></td>
+<td>write or refresh <code>docs/htmldoc.css</code> in every docs tree; <code>--check</code> reports
+drift and writes nothing</td>
+<td>0; 1 if stale or missing under <code>--check</code></td>
+</tr>
+</tbody>
+</table>
+<p>Common options: <code>--dry-run</code> writes nothing, <code>--only &lt;fragment&gt;</code> filters by path,
+<code>--json</code> prints machine-readable output, <code>--force</code> overrides the pointer guard,
+<code>--rerender</code> regenerates a page before stubbing it, and <code>--inline</code> keeps the
+stylesheet inside the page instead of linking <code>htmldoc.css</code>.</p>
+</section>
+<section id="guarantees">
+<h2>Guarantees</h2>
+<ol>
+<li><strong>No page is written before it verifies.</strong> A rendering that fails its own
+checks is never written to disk.
+</li>
+<li><strong>No Markdown is replaced before its page verifies.</strong> The order is render →
+write → verify → stub. A failed verification leaves the Markdown intact.
+</li>
+<li><strong>A pointer is never rendered over.</strong> <code>convert</code> refuses a file whose first
+non-blank bytes are <code>&lt;!-- html-as-doc:pointer</code>, unless <code>--force</code> is given.
+</li>
+<li><strong><code>README.md</code>, <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>SKILL.md</code>, <code>HANDOFF.md</code> and
+<code>docs/features/**</code> are never stubbed.</strong> <code>README.md</code> and the host-injected
+instruction files gain an HTML sibling; the others are left alone.
+</li>
+<li><strong>A build owns its Markdown.</strong> Files named by a build file, or consumed by a
+detected static-site generator, are reported <code>blocked</code> and never written.
+</li>
+<li><strong>Writes are atomic.</strong> A page is written to a temporary file and renamed over
+the target, so an interrupted run cannot leave a half page.
+</li>
+<li><strong>No network, no dependency.</strong> The only remote asset is the mermaid module,
+loaded by a page that contains a mermaid fence, and only when it is opened.
+</li>
+</ol>
+</section>
+<section id="theme">
+<h2>The theme</h2>
+<p>A page under a <code>docs/</code> tree links one <code>htmldoc.css</code> instead of carrying the
+stylesheet. The bytes come from <code>DOC_CSS</code> in <code>lib/md.mjs</code>; <code>lib/theme.mjs</code>
+owns the file name and resolves the link from the page, so <code>docs/features/x.html</code>
+asks for <code>../htmldoc.css</code> and <code>docs/x.html</code> asks for <code>htmldoc.css</code>.</p>
+<p><code>theme [root]</code> writes or refreshes one file per docs tree, and <code>theme --check</code>
+fails when a copy has drifted. A page outside a docs tree, such as <code>README.html</code>,
+keeps an inline <code>&lt;style&gt;</code>; <code>convert --inline</code> is the opt-out for a docs page
+that must stay a single file.</p>
+<p><code>scripts/relink-html.mjs</code> migrates pages that are already canonical — their
+Markdown is a pointer, so they cannot be re-rendered. It replaces a generated
+<code>&lt;style&gt;</code> only when every selector in it belongs to the theme, leaves everything
+from <code>&lt;/head&gt;</code> onward byte-identical, and reports a bespoke page instead of
+flattening it. <code>--check</code> fails while a relinkable page is still inline.</p>
+</section>
+<section id="verification">
+<h2>Verification</h2>
+<p>A page passes when all of these hold:</p>
+<ul>
+<li>it starts with a doctype and ends with <code>&lt;/html&gt;</code>, and has a <code>&lt;title&gt;</code> and a
+<code>&lt;main&gt;</code>;
+</li>
+<li>every heading from the Markdown appears as text;
+</li>
+<li>every fenced block&#39;s first line appears, and there is at least one <code>&lt;pre&gt;</code> per
+fence;
+</li>
+<li>no inline placeholder (NUL) survives;
+</li>
+<li>front matter is consumed;
+</li>
+<li>the generated tags are balanced;
+</li>
+<li>a mermaid fence produced a <code>class=&quot;mermaid&quot;</code> block.
+</li>
+</ul>
+</section>
+<section id="the-pointer">
+<h2>The pointer</h2>
+<pre class="code" data-lang="markdown"><code>&lt;!-- html-as-doc:pointer source=&quot;docs/SPEC.html&quot; --&gt;
+# SPEC.md
+
+This document lives in [`SPEC.html`](SPEC.html).
+...</code></pre>
+<p>The link is relative to the Markdown file&#39;s own directory. The page carries a
+footer naming its source, so a reader who lands on the HTML knows where it came
+from. Host-injected instruction files never receive this pointer: the host
+injects their Markdown, so the Markdown is the document.</p>
+</section>
+<section id="classification">
+<h2>Classification</h2>
+<p><code>convert</code>, <code>stub</code>, <code>sibling</code>, <code>skip</code>, <code>blocked</code> — the full rules are in
+<code>references/conversion-rules.md</code>. <code>scan</code> prints one line per file with the class
+and the reason.</p>
+</section>
+</main>
+<footer class="doc-footer">
+<p>Generated by <code>html-as-doc</code> from <code>docs/SPEC.md</code>.</p>
+<p>The Markdown file is a pointer; this HTML page is the source of truth. Edit it directly and re-run <code>html-docs.mjs verify</code>.</p>
+</footer>
+
+</body>
+</html>
